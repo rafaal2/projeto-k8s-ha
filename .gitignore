@@ -1,0 +1,31 @@
+# Kubernetes & Vagrant Secrets / Local VM State
+infra/.vagrant/
+infra/kubeconfig.yaml
+kubeconfig*.yaml
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+app/staticfiles/
+app/media/
+db.sqlite3
+*.log
+.env
+
+# Binaries, Installers & VM Disks
+*.exe
+*.msi
+*.vmdk
+*.vdi
+*.ova
+*.box
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

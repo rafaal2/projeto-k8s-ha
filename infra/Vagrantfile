@@ -1,0 +1,42 @@
+NODES = [
+  { name: "vm-node-1", ip: "192.168.56.11", prio: 150, role: "init" },
+  { name: "vm-node-2", ip: "192.168.56.12", prio: 120, role: "join" },
+  { name: "vm-node-3", ip: "192.168.56.13", prio: 100, role: "join" },
+]
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "bento/ubuntu-22.04"
+  config.vm.box_check_update = false
+  config.vm.boot_timeout = 300
+
+  NODES.each do |n|
+    config.vm.define n[:name] do |node|
+      node.vm.hostname = n[:name]
+      node.vm.network "private_network", ip: n[:ip]
+
+      node.vm.provider "virtualbox" do |vb|
+        vb.name = n[:name]
+        vb.memory = 1792
+        vb.cpus = 1
+        vb.gui = false
+        vb.customize [
+          "modifyvm", :id,
+          "--graphicscontroller", "vboxvga",
+          "--accelerate3d", "off",
+          "--audio-enabled", "off",
+          "--usb", "off",
+          "--natdnshostresolver1", "off",
+          "--nicpromisc2", "allow-all",
+          "--paravirtprovider", "default",
+          "--vrde", "off"
+        ]
+      end
+
+      node.vm.provision "shell", inline: <<-SHELL
+        tr -d '\\r' < /vagrant/provision-k3s.sh > /tmp/provision-k3s.sh
+        chmod +x /tmp/provision-k3s.sh
+        /tmp/provision-k3s.sh "#{n[:name]}" "#{n[:ip]}" "#{n[:prio]}" "#{n[:role]}"
+      SHELL
+    end
+  end
+end

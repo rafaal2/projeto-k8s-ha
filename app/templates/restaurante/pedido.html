@@ -1,0 +1,127 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}">
+    <link rel="stylesheet" href="{% static 'css/pedido.css' %}">
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"
+      integrity="sha512-iBBXm8fW90+nuLcSKlbmrPcLa0OT92xO1BIsZ+ywDWZCvqsWgccV3gFoRBv0z+8dLJgyAHIhR35VZc2oM/gI1w=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    />
+    <title>Pedidos — Fome de Quê?</title>
+</head>
+
+<body>
+    <div class="ha-topbar">
+        <span class="ha-dot" aria-hidden="true"></span>
+        <span><strong>Cluster HA</strong></span>
+        <span>|</span>
+        <span>Pod: <code class="ha-chip">{{ pod_name }}</code></span>
+        <span>|</span>
+        <span>VM/Node: <code class="ha-chip">{{ node_name }}</code></span>
+    </div>
+
+    <nav class="navbar">
+        <div class="navbar-container container">
+            <input type="checkbox" id="navToggle" aria-label="Abrir menu">
+            <div class="hamburger-lines" aria-hidden="true">
+                <span class="line line1"></span>
+                <span class="line line2"></span>
+                <span class="line line3"></span>
+            </div>
+
+            <a href="{% url 'index' %}" class="logo-link">
+                <h1 class="logo">Fome de Quê?</h1>
+            </a>
+
+            <ul class="menu-items">
+                <li><a href="{% url 'index' %}#home">Início</a></li>
+                <li><a href="{% url 'index' %}#about">Sobre</a></li>
+                <li><a href="{% url 'index' %}#food-menu">Cardápio</a></li>
+                <li><a href="{% url 'index' %}#contact">Login</a></li>
+                <li><span id="user-nav-status" class="user-nav-chip"></span></li>
+                <li><a href="{% url 'logout' %}" id="logoutLink">Sair</a></li>
+                <li>
+                    <a href="{% url 'pedido' %}" class="nav-orders-btn">
+                        <i class="fas fa-shopping-bag" aria-hidden="true"></i>
+                        <span>Pedidos</span>
+                        <span class="cart-badge" id="nav-cart-count">0</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="pedido-page">
+        <div class="container">
+            <div class="pedido-header">
+                <div>
+                    <span class="section-eyebrow">Acompanhamento de Pedidos</span>
+                    <h1 class="section-title">Seus Pedidos</h1>
+                </div>
+                <a href="{% url 'index' %}#food-menu" class="btn btn-outline-brand btn-sm">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                    <span>Voltar ao Cardápio</span>
+                </a>
+            </div>
+
+            <div class="pedido-grid">
+                <section class="panel-card">
+                    <div class="panel-header">
+                        <h2><i class="fas fa-shopping-basket" aria-hidden="true"></i> Seu Carrinho</h2>
+                    </div>
+
+                    <div id="carrinho" class="cart-list"></div>
+
+                    <div class="cart-summary">
+                        <span class="cart-summary-label">Total do pedido</span>
+                        <span class="cart-summary-total">R$ <span id="total">0.00</span></span>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button class="btn btn-success" onclick="finalizarPedido()">Finalizar Pedido</button>
+                        <button class="btn btn-outline-brand" onclick="window.location.href='{% url 'index' %}#food-menu';">Adicionar Pratos</button>
+                        <button class="btn btn-danger-soft" onclick="cancelarPedido()">Limpar Carrinho</button>
+                    </div>
+                </section>
+
+                <section class="panel-card">
+                    <div class="panel-header">
+                        <h2><i class="fas fa-database" aria-hidden="true"></i> Pedidos no PostgreSQL (HA)</h2>
+                        <button class="btn btn-outline-brand btn-sm" onclick="carregarPedidosSalvos()">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i> Atualizar
+                        </button>
+                    </div>
+                    <div id="historico-pedidos" class="db-orders-list">Carregando pedidos do banco...</div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <footer id="footer">
+        <h2>Fome de Quê? — Todos os Direitos Reservados</h2>
+        <p>Aplicação Django + PostgreSQL preparada para Alta Disponibilidade em Docker &amp; Kubernetes</p>
+    </footer>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="{% static 'js/main.js' %}"></script>
+    <script src="{% static 'js/carrinho.js' %}"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const carrinhoSalvo = JSON.parse(localStorage.getItem("carrinho") || "[]");
+            carrinho = carrinhoSalvo;
+            atualizarCarrinho();
+            carregarPedidosSalvos();
+        });
+    </script>
+</body>
+</html>

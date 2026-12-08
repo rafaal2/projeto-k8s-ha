@@ -1,0 +1,34 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres-ha
+  namespace: restaurante-ha
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  primaryUpdateStrategy: unsupervised
+  failoverDelay: 0
+  stopDelay: 5
+  switchoverDelay: 10
+  bootstrap:
+    initdb:
+      database: restaurante_db
+      owner: app
+  storage:
+    storageClass: local-path
+    size: 2Gi
+  postgresql:
+    parameters:
+      max_connections: "100"
+      shared_buffers: "64MB"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: preferred

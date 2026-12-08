@@ -1,0 +1,145 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: restaurante-config
+  namespace: restaurante-ha
+data:
+  DEBUG: "False"
+  ALLOWED_HOSTS: "*"
+  CSRF_TRUSTED_ORIGINS: "http://192.168.56.100,http://localhost"
+  DB_ENGINE: "django.db.backends.postgresql"
+  DB_HOST: "postgres-ha-rw.restaurante-ha.svc.cluster.local"
+  DB_PORT: "5432"
+  DB_NAME: "restaurante_db"
+  DB_CONN_MAX_AGE: "0"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: restaurante-secret
+  namespace: restaurante-ha
+type: Opaque
+stringData:
+  SECRET_KEY: "k8s-ha-fome-de-que-prod-secret-2026"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: site-restaurante
+  namespace: restaurante-ha
+  labels:
+    app: site-restaurante
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: site-restaurante
+  template:
+    metadata:
+      labels:
+        app: site-restaurante
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: site-restaurante
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 15
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 15
+      containers:
+        - name: web
+          image: docker.io/rafaal2/site-restaurante:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: restaurante-config
+            - secretRef:
+                name: restaurante-secret
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-ha-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-ha-app
+                  key: password
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          startupProbe:
+            httpGet:
+              path: /livez/
+              port: 8000
+            periodSeconds: 3
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /livez/
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz/
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: site-restaurante-svc
+  namespace: restaurante-ha
+spec:
+  type: ClusterIP
+  selector:
+    app: site-restaurante
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: site-restaurante-pdb
+  namespace: restaurante-ha
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: site-restaurante

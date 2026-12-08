@@ -1,0 +1,395 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" type="text/css" media="screen" href="{% static 'css/main.css' %}">
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"
+      integrity="sha512-iBBXm8fW90+nuLcSKlbmrPcLa0OT92xO1BIsZ+ywDWZCvqsWgccV3gFoRBv0z+8dLJgyAHIhR35VZc2oM/gI1w=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    />
+    <title>Fome de Quê?</title>
+</head>
+<body>
+    <div class="ha-topbar">
+        <span class="ha-dot" aria-hidden="true"></span>
+        <span><strong>Cluster HA</strong></span>
+        <span>|</span>
+        <span>Pod: <code class="ha-chip">{{ pod_name }}</code></span>
+        <span>|</span>
+        <span>VM/Node: <code class="ha-chip">{{ node_name }}</code></span>
+    </div>
+
+    <nav class="navbar">
+        <div class="navbar-container container">
+            <input type="checkbox" id="navToggle" aria-label="Abrir menu">
+            <div class="hamburger-lines" aria-hidden="true">
+                <span class="line line1"></span>
+                <span class="line line2"></span>
+                <span class="line line3"></span>
+            </div>
+
+            <a href="{% url 'index' %}" class="logo-link">
+                <h1 class="logo">Fome de Quê?</h1>
+            </a>
+
+            <ul class="menu-items">
+                <li><a href="#home">Início</a></li>
+                <li><a href="#about">Sobre</a></li>
+                <li><a href="#food">Destaques</a></li>
+                <li><a href="#food-menu">Cardápio</a></li>
+                <li><a href="#testimonials">Avaliações</a></li>
+                <li><a href="#contact">Login</a></li>
+                <li><span id="user-nav-status" class="user-nav-chip"></span></li>
+                <li><a href="{% url 'logout' %}" id="logoutLink">Sair</a></li>
+                <li>
+                    <a href="{% url 'pedido' %}" id="salvar" class="nav-orders-btn">
+                        <i class="fas fa-shopping-bag" aria-hidden="true"></i>
+                        <span>Pedidos</span>
+                        <span class="cart-badge" id="nav-cart-count">0</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <section class="showcase-area" id="showcase">
+        <div class="showcase-container">
+            <span class="hero-pill">Gastronomia Artesanal</span>
+            <h1 class="main-title" id="home">Vem matar essa fome com a gente</h1>
+            <p class="hero-subtitle">
+                Pratos preparados na hora com ingredientes selecionados, atendimento acolhedor e pedido rápido online.
+            </p>
+            <div class="hero-actions">
+                <a id="menuBtn" href="#food-menu" class="btn btn-primary">Ver Cardápio</a>
+                <a href="#contact" class="btn btn-outline-light">Entrar / Cadastrar</a>
+            </div>
+            <div id="loginMessage" style="display: none; color: #fecaca; margin-top: 8px;">
+                Faça login para continuar
+            </div>
+        </div>
+    </section>
+
+    <section id="about">
+        <div class="about-wrapper container">
+            <div class="about-text">
+                <p class="small">Sobre Nós</p>
+                <h2>Há 5 anos fazemos as melhores refeições da região.</h2>
+                <p>
+                    No Fome de Quê?, nossa missão é oferecer pratos deliciosos preparados com ingredientes frescos
+                    e de alta qualidade. Valorizamos o sabor autêntico e o cuidado em cada detalhe, proporcionando uma
+                    experiência gastronômica única. Seja para um almoço rápido ou um jantar especial, estamos aqui para
+                    servir o melhor da culinária com paixão e dedicação.
+                </p>
+            </div>
+            <div class="about-img">
+                <img src="{% static 'images/imagem11.jpeg' %}" alt="Pratos artesanais do Fome de Quê?" />
+            </div>
+        </div>
+    </section>
+
+    <section id="food">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-eyebrow">Favoritos da Casa</span>
+                <h2 class="section-title">Nossos queridinhos</h2>
+                <p class="section-subtitle">Os pedidos mais escolhidos pelos nossos clientes nesta semana.</p>
+            </div>
+
+            <div class="food-container">
+                <article class="food-type">
+                    <div class="img-container">
+                        <span class="price-badge">R$ 18,00</span>
+                        <img src="{% static 'images/imagem09.png' %}" alt="Espaguete" />
+                        <div class="img-content">
+                            <h3>Espaguete</h3>
+                            <button onclick="adicionarPedidoERedirecionar(1, 'Espaguete', 18, 'imagem09.png')" class="btn btn-primary btn-sm">
+                                Pedir agora
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-type">
+                    <div class="img-container">
+                        <span class="price-badge">R$ 25,00</span>
+                        <img src="{% static 'images/imagem08.jpeg' %}" alt="Camarão Empanado" />
+                        <div class="img-content">
+                            <h3>Camarão Empanado</h3>
+                            <button onclick="adicionarPedidoERedirecionar(2, 'Camarão Empanado', 25, 'imagem08.jpeg')" class="btn btn-primary btn-sm">
+                                Pedir agora
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-type">
+                    <div class="img-container">
+                        <span class="price-badge">R$ 20,00</span>
+                        <img src="{% static 'images/imagem10.jpeg' %}" alt="Camarão Grelhado" />
+                        <div class="img-content">
+                            <h3>Camarão Grelhado</h3>
+                            <button onclick="adicionarPedidoERedirecionar(3, 'Camarão Grelhado', 20, 'imagem10.jpeg')" class="btn btn-primary btn-sm">
+                                Pedir agora
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section id="food-menu">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-eyebrow">Sabores Exclusivos</span>
+                <h2 class="section-title">Cardápio</h2>
+                <p class="section-subtitle">Escolha seu prato favorito e finalize o pedido diretamente no carrinho.</p>
+            </div>
+
+            <div class="food-menu-container">
+                <article class="food-menu-item">
+                    <div class="food-img">
+                        <img src="{% static 'images/imagem2.jfif' %}" alt="Maminha Grelhada" />
+                    </div>
+                    <div class="food-description">
+                        <h3 class="food-title">Maminha Grelhada</h3>
+                        <p>
+                            Suculenta e macia, nossa maminha grelhada é temperada na medida certa e preparada com
+                            perfeição. Acompanhada de guarnições frescas.
+                        </p>
+                        <div class="food-meta-row">
+                            <span class="food-price">R$ 85,00</span>
+                            <button onclick="adicionarPedidoERedirecionar(4, 'Maminha Grelhada', 85, 'imagem2.jfif')" class="btn btn-primary btn-sm">
+                                Adicionar pedido
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-menu-item">
+                    <div class="food-img">
+                        <img src="{% static 'images/imagem3.jpeg' %}" alt="Carbonara" />
+                    </div>
+                    <div class="food-description">
+                        <h3 class="food-title">Carbonara</h3>
+                        <p>
+                            Carbonara de camarão com fettuccine e molho feito com gema de ovo, queijo parmesão, creme
+                            de leite fresco, pimenta do reino, bacon e farofa crocante de panko.
+                        </p>
+                        <div class="food-meta-row">
+                            <span class="food-price">R$ 275,00</span>
+                            <button onclick="adicionarPedidoERedirecionar(5, 'Carbonara', 275, 'imagem3.jpeg')" class="btn btn-primary btn-sm">
+                                Adicionar pedido
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-menu-item">
+                    <div class="food-img">
+                        <img src="{% static 'images/imagem4.jpeg' %}" alt="Bacalhau à Gomes de Sá" />
+                    </div>
+                    <div class="food-description">
+                        <h3 class="food-title">Bacalhau à Gomes de Sá</h3>
+                        <p>
+                            Lombo de bacalhau em lascas assado com cebola, mix de pimentões, batatas, ovos,
+                            cebolinha e azeitonas azapa. Acompanha arroz de brócolis e farofa de ovos.
+                        </p>
+                        <div class="food-meta-row">
+                            <span class="food-price">R$ 238,00</span>
+                            <button onclick="adicionarPedidoERedirecionar(6, 'Bacalhau à Gomes de Sá', 238, 'imagem4.jpeg')" class="btn btn-primary btn-sm">
+                                Adicionar pedido
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-menu-item">
+                    <div class="food-img">
+                        <img src="{% static 'images/imagem5.jpeg' %}" alt="Camarão Fernando de Noronha" />
+                    </div>
+                    <div class="food-description">
+                        <h3 class="food-title">Camarão Fernando de Noronha</h3>
+                        <p>
+                            Camarões salteados no azeite e alho, com legumes, palmito, batata recheada, tomates
+                            cereja e muçarela de búfala em leve molho escalivada. Acompanha arroz de brócolis.
+                        </p>
+                        <div class="food-meta-row">
+                            <span class="food-price">R$ 194,00</span>
+                            <button onclick="adicionarPedidoERedirecionar(7, 'Camarão Fernando de Noronha', 194, 'imagem5.jpeg')" class="btn btn-primary btn-sm">
+                                Adicionar pedido
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-menu-item">
+                    <div class="food-img">
+                        <img src="{% static 'images/imagem6.JPG' %}" alt="Torta de Framboesa" />
+                    </div>
+                    <div class="food-description">
+                        <h3 class="food-title">Torta de Framboesa</h3>
+                        <p>
+                            Cheesecake cremosa na medida certa, acompanhada de um delicioso coulis de framboesas para
+                            equilibrar os sabores e muitas framboesas frescas.
+                        </p>
+                        <div class="food-meta-row">
+                            <span class="food-price">R$ 85,00</span>
+                            <button onclick="adicionarPedidoERedirecionar(8, 'Torta de Framboesa', 85, 'imagem6.JPG')" class="btn btn-primary btn-sm">
+                                Adicionar pedido
+                            </button>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="food-menu-item">
+                    <div class="food-img">
+                        <img src="{% static 'images/imagem7.JPG' %}" alt="Sobremesa Gelada de Frutas" />
+                    </div>
+                    <div class="food-description">
+                        <h3 class="food-title">Sobremesa Gelada de Frutas</h3>
+                        <p>
+                            A sobremesa perfeita para fechar sua refeição com leveza, frescor das frutas e aquele
+                            toque adocicado e prazeroso ao paladar.
+                        </p>
+                        <div class="food-meta-row">
+                            <span class="food-price">R$ 123,00</span>
+                            <button onclick="adicionarPedidoERedirecionar(9, 'Sobremesa Gelada de Frutas', 123, 'imagem7.JPG')" class="btn btn-primary btn-sm">
+                                Adicionar pedido
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section id="testimonials">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-eyebrow">Experiências Reais</span>
+                <h2 class="section-title">O que nossos clientes falam</h2>
+            </div>
+
+            <div class="testimonial-container">
+                <article class="testimonial-box">
+                    <div class="customer-photo">
+                        <img src="{% static 'images/imagem13.JPG' %}" alt="Jorge Lee" />
+                        <p class="customer-name">Jorge Lee</p>
+                    </div>
+                    <div class="star-rating">
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                    </div>
+                    <p class="testimonial-text">
+                        "Comida maravilhosa e atendimento impecável. Volto sempre que estou na cidade."
+                    </p>
+                </article>
+
+                <article class="testimonial-box">
+                    <div class="customer-photo">
+                        <img src="https://i.postimg.cc/sxd2xCD2/female-photo1.jpg" onerror="this.src='/static/images/imagem13.JPG'" alt="Amelia Gonçalves" />
+                        <p class="customer-name">Amelia Gonçalves</p>
+                    </div>
+                    <div class="star-rating">
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                    </div>
+                    <p class="testimonial-text">
+                        "Amei o restaurante, a comida e todo atendimento. Espero sempre voltar neste lugar maravilhoso!"
+                    </p>
+                </article>
+
+                <article class="testimonial-box">
+                    <div class="customer-photo">
+                        <img src="https://i.postimg.cc/fy90qvkV/male-photo3.jpg" onerror="this.src='/static/images/imagem13.JPG'" alt="João Lucas Silva" />
+                        <p class="customer-name">João Lucas Silva</p>
+                    </div>
+                    <div class="star-rating">
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                        <span class="fa fa-star checked"></span>
+                    </div>
+                    <p class="testimonial-text">
+                        "Excelente ambiente, com grande variedade de comidas deliciosas."
+                    </p>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section id="contact">
+        <div class="container">
+            <div class="contact-container">
+                <div class="contact-img">
+                    <img src="{% static 'images/imagem12.JPG' %}" alt="Ambiente do restaurante Fome de Quê?" />
+                </div>
+
+                <div class="form-container">
+                    <form id="loginForm">
+                        {% csrf_token %}
+                        <h2>Acesse sua conta</h2>
+                        <p class="login-helper">
+                            Entre para fazer seus pedidos. No primeiro acesso, sua conta é criada automaticamente (mínimo 6 caracteres, 1 maiúscula e 1 número).
+                        </p>
+
+                        <div class="form-group">
+                            <label for="email">E-mail</label>
+                            <input type="text" id="email" name="username" placeholder="seuemail@exemplo.com" />
+                            <div class="erro-container">
+                                <span id="emailErro" class="erro"></span>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="senha">Senha</label>
+                            <input type="password" id="senha" name="password" placeholder="Ex: Senha123" />
+                            <div class="erro-container">
+                                <span id="senhaErro" class="erro"></span>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary" style="width:100%;">Entrar / Começar Pedido</button>
+                    </form>
+
+                    <div id="mensagemErro"></div>
+
+                    {% if messages %}
+                    <div class="messages">
+                        {% for message in messages %}
+                        <div class="alert alert-success">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer id="footer">
+        <h2>Fome de Quê? — Todos os Direitos Reservados</h2>
+        <p>Aplicação Django + PostgreSQL preparada para Alta Disponibilidade em Docker &amp; Kubernetes</p>
+    </footer>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="{% static 'js/main.js' %}"></script>
+    <script src="{% static 'js/carrinho.js' %}"></script>
+</body>
+</html>
