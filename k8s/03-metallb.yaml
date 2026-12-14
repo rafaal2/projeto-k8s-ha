@@ -1,19 +1,19 @@
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
-  name: hostonly-vip-pool
+  name: bridge-vip-pool
   namespace: metallb-system
 spec:
   addresses:
-    - 192.168.56.100-192.168.56.105
+  - 172.19.158.210-172.19.158.215
 ---
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata:
-  name: hostonly-l2-adv
+  name: bridge-l2-adv
   namespace: metallb-system
 spec:
   ipAddressPools:
-    - hostonly-vip-pool
+  - bridge-vip-pool
   interfaces:
-    - eth1
+  - eth1

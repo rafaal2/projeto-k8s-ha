@@ -1,7 +1,7 @@
 NODES = [
-  { name: "vm-node-1", ip: "192.168.56.11", prio: 150, role: "init" },
-  { name: "vm-node-2", ip: "192.168.56.12", prio: 120, role: "join" },
-  { name: "vm-node-3", ip: "192.168.56.13", prio: 100, role: "join" },
+  { name: "vm-node-1", ip: "172.19.158.201", prio: 150, role: "init" },
+  # { name: "vm-node-2", ip: "172.19.158.202", prio: 120, role: "join" },
+  # { name: "vm-node-3", ip: "172.19.158.203", prio: 100, role: "join" },
 ]
 
 Vagrant.configure("2") do |config|
@@ -12,11 +12,11 @@ Vagrant.configure("2") do |config|
   NODES.each do |n|
     config.vm.define n[:name] do |node|
       node.vm.hostname = n[:name]
-      node.vm.network "private_network", ip: n[:ip]
+      node.vm.network "public_network", ip: n[:ip]
 
       node.vm.provider "virtualbox" do |vb|
         vb.name = n[:name]
-        vb.memory = 1792
+        vb.memory = 1536
         vb.cpus = 1
         vb.gui = false
         vb.customize [
