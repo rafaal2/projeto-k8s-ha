@@ -4,8 +4,9 @@ metadata:
   name: postgres-ha
   namespace: restaurante-ha
 spec:
-  instances: 3
+  instances: 2
   imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  imagePullPolicy: IfNotPresent
   primaryUpdateStrategy: unsupervised
   failoverDelay: 0
   stopDelay: 5

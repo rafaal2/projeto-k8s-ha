@@ -6,7 +6,7 @@ metadata:
 data:
   DEBUG: "False"
   ALLOWED_HOSTS: "*"
-  CSRF_TRUSTED_ORIGINS: "http://192.168.56.100,http://localhost"
+  CSRF_TRUSTED_ORIGINS: "http://172.19.158.210,http://localhost"
   DB_ENGINE: "django.db.backends.postgresql"
   DB_HOST: "postgres-ha-rw.restaurante-ha.svc.cluster.local"
   DB_PORT: "5432"
@@ -30,7 +30,7 @@ metadata:
   labels:
     app: site-restaurante
 spec:
-  replicas: 3
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -139,7 +139,7 @@ metadata:
   name: site-restaurante-pdb
   namespace: restaurante-ha
 spec:
-  minAvailable: 2
+  minAvailable: 1
   selector:
     matchLabels:
       app: site-restaurante

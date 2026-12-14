@@ -9,7 +9,7 @@ spec:
       kind: DaemonSet
     service:
       annotations:
-        metallb.universe.tf/loadBalancerIPs: "192.168.56.100"
+        metallb.universe.tf/loadBalancerIPs: "172.19.158.210"
       spec:
         externalTrafficPolicy: Local
 ---
