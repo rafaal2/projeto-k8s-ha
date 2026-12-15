@@ -4,7 +4,7 @@ metadata:
   name: postgres-ha
   namespace: restaurante-ha
 spec:
-  instances: 2
+  instances: 3
   imageName: ghcr.io/cloudnative-pg/postgresql:16.4
   imagePullPolicy: IfNotPresent
   primaryUpdateStrategy: unsupervised
@@ -32,4 +32,4 @@ spec:
   affinity:
     enablePodAntiAffinity: true
     topologyKey: kubernetes.io/hostname
-    podAntiAffinityType: preferred
+    podAntiAffinityType: required

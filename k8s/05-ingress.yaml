@@ -7,6 +7,9 @@ spec:
   valuesContent: |-
     deployment:
       kind: DaemonSet
+    additionalArguments:
+      - "--serversTransport.forwardingTimeouts.dialTimeout=800ms"
+      - "--serversTransport.forwardingTimeouts.responseHeaderTimeout=5s"
     service:
       annotations:
         metallb.universe.tf/loadBalancerIPs: "172.19.158.210"
@@ -20,7 +23,7 @@ metadata:
   namespace: restaurante-ha
 spec:
   retry:
-    attempts: 3
+    attempts: 4
     initialInterval: 100ms
 ---
 apiVersion: networking.k8s.io/v1
@@ -32,7 +35,6 @@ metadata:
     traefik.ingress.kubernetes.io/router.entrypoints: web
     traefik.ingress.kubernetes.io/router.middlewares: restaurante-ha-retry-ha@kubernetescrd
 spec:
-  ingressClassName: traefik
   rules:
     - http:
         paths:
@@ -40,6 +42,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: site-restaurante-svc
+                name: frontend-svc
                 port:
                   number: 80

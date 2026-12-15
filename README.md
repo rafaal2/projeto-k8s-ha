@@ -1,193 +1,277 @@
-# Projeto K8s HA — *Fome de Quê?* (Alta Disponibilidade, Tolerância a Falhas e Auto-Escalonamento)
+# Projeto K8s HA — *Fome de Quê?* (Cluster K3s HA 3 Camadas — IFPE)
 
-Projeto acadêmico de **Orquestração de Contêineres (Docker + Kubernetes)** aplicando alta disponibilidade em múltiplas camadas sobre **3 máquinas virtuais distribuídas em 3 notebooks físicos** (via rede Bridge Wi-Fi), com balanceamento de carga L2, persistência de estado replicada, recuperação automática (*self-healing*), escalonamento horizontal orientado a requisições (**HPA + k6**) e *failover* transparente com perda zero de dados.
+Projeto acadêmico da disciplina de **Orquestração de Contêineres / Sistemas Distribuídos (IFPE)** implementando alta disponibilidade completa sobre um cluster **Kubernetes K3s v1.30.6** com **3 nós (`control-plane,etcd,worker`) em 3 máquinas físicas** (via rede Bridge), arquitetura separada em **3 camadas distintas** (**Frontend + Backend + Banco de Dados**), **3 réplicas por componente (1 em cada nó)**, tolerância a queda abrupta com recuperação automática em **<= 60 segundos**, persistência replicada com **CloudNativePG** e acesso transparente via **IP Virtual (vIP) MetalLB L2**.
 
 ---
 
-## Arquitetura do Cluster (Multi-Notebook em Rede Bridge)
+## Arquitetura de 3 Camadas e 3 Nós (`control-plane,etcd,worker`)
 
 ```mermaid
 flowchart TB
-    User["Usuário / Navegador / k6 (Qualquer Notebook na Rede)"]
+    User["Navegador / curl / k6 (Qualquer Maquina na Rede)"]
 
-    subgraph VIP["IP Virtual Flutuante (Rede Bridge Wi-Fi 172.19.158.0/24)"]
-        AppVIP["MetalLB VIP: 172.19.158.210:80 (App HTTP)"]
+    subgraph VIP["IPs Virtuais Flutuantes (Rede Bridge 172.19.158.0/24)"]
+        AppVIP["MetalLB L2 vIP: 172.19.158.210:80 (Aplicacao HTTP)"]
+        ApiVIP["Keepalived VRRP vIP: 172.19.158.200:6443 (API K8s)"]
     end
 
-    User -->|HTTP| AppVIP
+    User -->|HTTP :80| AppVIP
 
-    subgraph Cluster["Cluster Kubernetes K3s HA (etcd Quorum em 3 Notebooks)"]
-        subgraph NB1["Notebook 1 — vm-node-1 (172.19.158.201)"]
+    subgraph Cluster["Cluster K3s HA - 3 Nos Fisicos (control-plane, etcd, worker)"]
+        subgraph N1["Notebook 1 - vm-node-1 (172.19.158.201)"]
             K1["K3s Server + etcd (Bootstrap)"]
             T1["Traefik Ingress (DaemonSet)"]
-            A1["site-restaurante Pods"]
-            P1["postgres-ha-1 (CloudNativePG)"]
+            F1["frontend (Nginx 1.27)"]
+            B1["backend (Django/Gunicorn)"]
+            P1["postgres-ha-1 (CNPG)"]
         end
 
-        subgraph NB2["Notebook 2 — vm-node-2 (172.19.158.202)"]
+        subgraph N2["Notebook 2 - vm-node-2 (172.19.158.202)"]
             K2["K3s Server + etcd (Member)"]
             T2["Traefik Ingress (DaemonSet)"]
-            A2["site-restaurante Pods"]
-            P2["postgres-ha-2 (CloudNativePG)"]
+            F2["frontend (Nginx 1.27)"]
+            B2["backend (Django/Gunicorn)"]
+            P2["postgres-ha-2 (CNPG)"]
         end
 
-        subgraph NB3["Notebook 3 — vm-node-3 (172.19.158.203)"]
+        subgraph N3["Notebook 3 - vm-node-3 (172.19.158.203)"]
             K3["K3s Server + etcd (Member)"]
             T3["Traefik Ingress (DaemonSet)"]
-            A3["site-restaurante Pods"]
-            P3["postgres-ha-3 (CloudNativePG)"]
+            F3["frontend (Nginx 1.27)"]
+            B3["backend (Django/Gunicorn)"]
+            P3["postgres-ha-3 (CNPG)"]
         end
     end
 
     AppVIP --> T1
-    AppVIP -. failover L2 ARP .-> T2
-    AppVIP -. failover L2 ARP .-> T3
+    AppVIP -. Failover ARP L2 .-> T2
+    AppVIP -. Failover ARP L2 .-> T3
 
-    T1 & T2 & T3 -->|Service ClusterIP| A1 & A2 & A3
-    A1 & A2 & A3 -->|postgres-ha-rw:5432| P1 & P2 & P3
+    T1 & T2 & T3 -->|frontend-svc :80| F1 & F2 & F3
+    F1 & F2 & F3 -->|backend-svc :80| B1 & B2 & B3
+    B1 & B2 & B3 -->|postgres-ha-rw :5432| P1 & P2 & P3
 ```
 
 ---
 
-## Mapa de IPs e Tecnologias
+## Como Cada Requisito do Projeto Foi Atendido (Réplicas, Banco e Endereço vIP)
 
-| Camada | Tecnologia | Endereço / Recurso | Papel no Projeto |
-| :--- | :--- | :--- | :--- |
-| **Virtualização / IaC** | VirtualBox 7.2 + Vagrant 2.4.3 | `vm-node-1`, `vm-node-2`, `vm-node-3` (`Ubuntu 22.04`) | 1 VM por notebook físico para isolamento real de hardware |
-| **Rede Compartilhada** | VirtualBox Bridge (`eth1`) | `172.19.158.201`, `.202`, `.203` | Comunicação direta entre notebooks via hotspot Wi-Fi (Modo Promíscuo ativo) |
-| **Control Plane HA** | K3s `v1.30.6+k3s1` (`etcd` embutido) | `https://172.19.158.201:6443` | Quorum `etcd` distribuído nos 3 nós; API tolera queda de 1 notebook |
-| **Ingress / LoadBalancer** | MetalLB (L2) + Traefik `DaemonSet` | VIP `http://172.19.158.210` | IP externo único na rede Wi-Fi com failover L2 ARP e `retry` automático |
-| **Aplicação (Stateless)** | Django 4.2 + DRF + Gunicorn + WhiteNoise | `docker.io/rafaal2/site-restaurante:latest` | Cardápio e pedidos; exibe **Pod** e **VM/Node** no topo da UI |
-| **Auto-Escalonamento** | Metrics Server + HPA (`autoscaling/v2`) | `3` até `10` réplicas (CPU alvo `50%`) | Escala réplicas automaticamente sob picos de requisições |
-| **Banco de Dados (Stateful)** | CloudNativePG (`PostgreSQL 16.4`) | `1 Primary + 2 Replicas` (`postgres-ha-rw`) | Replicação contínua entre os 3 notebooks e promoção automática do Primary |
+| Critério do Projeto | Implementação Adotada | Como Validar ao Vivo |
+| :--- | :--- | :--- |
+| **Cluster K3s com 3 nós (`control-plane, etcd e worker`) em 3 máquinas físicas** | Provisionamento via [Vagrantfile](infra/Vagrantfile) + [provision-k3s.sh](infra/provision-k3s.sh) em `public_network` (Bridge, com detecção automática da interface ativa ou override via `VAGRANT_BRIDGE`). Os 3 nós iniciam com K3s `server` (`--cluster-init` no nó 1 e `--server` nos nós 2 e 3), recebem o rótulo `node-role.kubernetes.io/worker=true` via `kubectl label node` e removem o rótulo `master`, exibindo `control-plane,etcd,worker` na coluna `ROLES`. | `kubectl get nodes -o wide` |
+| **Mínimo de 3 componentes distintos com 3 réplicas cada (1 por nó garantida)** | Aplicação dividida em 3 componentes independentes no namespace `restaurante-ha`:<br>1. **`frontend`** ([03-frontend-deployment.yaml](k8s/03-frontend-deployment.yaml)): `nginx:1.27-alpine` + `initContainer` copiando `/app/staticfiles`, entrega `/static/` diretamente e faz proxy reverso para `backend-svc` exibindo `Frontend`, `Backend` e `VM/Node` no topo.<br>2. **`backend`** ([02-backend-deployment.yaml](k8s/02-backend-deployment.yaml)): API/SSR Django + Gunicorn (`docker.io/rafaal2/site-restaurante:latest`) com `PGCONNECT_TIMEOUT=2` para failover sem travar workers.<br>3. **`postgres-ha`** ([01-postgres-ha.yaml](k8s/01-postgres-ha.yaml)): CloudNativePG `PostgreSQL 16.4` (`instances: 3`).<br>Todos os 3 utilizam **`podAntiAffinity` estrita** (`requiredDuringSchedulingIgnoredDuringExecution` / `podAntiAffinityType: required` sobre `kubernetes.io/hostname`), garantindo exatamente **1 pod de cada camada por nó** (9 Pods da aplicação no total). | `kubectl get deployments,cluster,pods -n restaurante-ha -o wide` |
+| **Banco de dados replicado preservando registros e aceitando escrita com 1 nó fora** | **CloudNativePG** (`instances: 3` -> 1 `Primary` + 2 `Replicas`) com replicação contínua WAL entre os 3 nós físicos e persistência em PVC `local-path` (`2Gi` por instância). O operador recebe o patch HA ([cnpg-operator-ha.yaml](k8s/patches/cnpg-operator-ha.yaml)) com `replicas: 2` + `tolerationSeconds: 10`, `failoverDelay: 0` e `DB_CONN_MAX_AGE: "0"`. Ao cair o nó do `Primary`, uma réplica assume como `Primary`, `postgres-ha-rw` aponta para o novo líder e o app segue lendo os pedidos anteriores e gravando novos (`POST /api/pedido/`). | Gravar pedido antes, desligar VM/nó do `Primary`, ler histórico e gravar novo pedido em `/pedido/` |
+| **Indisponibilidade máxima <= 60 segundos após desligamento abrupto** | Soma de mecanismos coordenados:<br>- **K3s Control Plane / Kubelet** ([provision-k3s.sh](infra/provision-k3s.sh)): `node-monitor-period=2s`, `node-monitor-grace-period=15s`, `node-status-update-frequency=5s`.<br>- **Evicção rápida dos Pods**: `tolerationSeconds: 10` em `backend`, `frontend` e operador CNPG + probes ajustadas.<br>- **Ingress & Proxy**: Traefik como `DaemonSet` nos 3 nós com `dialTimeout=800ms` + `Middleware` `retry-ha` (4 tentativas), somado ao Nginx do `frontend` com `proxy_connect_timeout 700ms` e `proxy_next_upstream_tries 4`.<br>- **Failover L2 e VRRP**: MetalLB realoca o vIP `172.19.158.210` via ARP gratuito; Keepalived move o vIP `172.19.158.200` da API K8s. | Monitorar com loop `curl -m 2 http://172.19.158.210` durante o `poweroff` abrupto de 1 VM |
+| **Endereço vIP único e documentação clara** | **Dois vIPs dedicados na rede Bridge:**<br>- **`172.19.158.210` (MetalLB L2):** IP virtual da aplicação HTTP entregue pelo `Service` `LoadBalancer` do Traefik + `Ingress` sem hostname fixo (`HOSTS: *`), permitindo acesso direto via `http://172.19.158.210` de qualquer máquina.<br>- **`172.19.158.200` (Keepalived VRRP):** IP virtual da API Kubernetes (`:6443`), usado pelo `kubeconfig.yaml` mesmo se o `vm-node-1` cair. | `kubectl get svc -n kube-system traefik` e `http://172.19.158.210` |
 
 ---
 
-## Estrutura do Projeto
+## Mapa de IPs e Arquivos do Projeto
 
-- [infra/Vagrantfile](infra/Vagrantfile) — Definição das 3 VMs Ubuntu 22.04 em rede Bridge (`172.19.158.201`, `.202`, `.203`).
-- [infra/provision-k3s.sh](infra/provision-k3s.sh) — Provisionamento automático do cluster K3s HA (`etcd`) e parâmetros de detecção rápida de falha.
-- [app/](app/) — Código Django 12-Factor, [Dockerfile](app/Dockerfile) e [entrypoint.sh](app/entrypoint.sh).
-- [k8s/00-namespace.yaml](k8s/00-namespace.yaml) — Namespace `restaurante-ha`.
-- [k8s/01-postgres-ha.yaml](k8s/01-postgres-ha.yaml) — Cluster PostgreSQL HA com CloudNativePG (`instances: 3` + antiafinidade por nó).
-- [k8s/02-app-deployment.yaml](k8s/02-app-deployment.yaml) — `Deployment`, `Service`, `ConfigMap`, `Secret`, `PodDisruptionBudget`, probes (`/livez/`, `/readyz/`) e distribuição entre nós.
-- [k8s/03-metallb.yaml](k8s/03-metallb.yaml) e [k8s/04-ingress.yaml](k8s/04-ingress.yaml) — Pool L2 MetalLB (`172.19.158.210`), Traefik `DaemonSet` + `Middleware` `retry-ha` + `Ingress` (`HOSTS: *`).
-- [k8s/05-hpa.yaml](k8s/05-hpa.yaml) — Política de `HorizontalPodAutoscaler` (`minReplicas: 3`, `maxReplicas: 10`).
-- [loadtest/stress.js](loadtest/stress.js) — Script **k6** para gerar carga concorrente de leitura e criação de pedidos.
+| Recurso / Arquivo | Endereço / Função |
+| :--- | :--- |
+| [infra/Vagrantfile](infra/Vagrantfile) | Define `vm-node-1` (`.201`), `vm-node-2` (`.202`) e `vm-node-3` (`.203`) no VirtualBox como `vm-node-*-ifpe` (`1792 MB` RAM / `2 vCPUs` padrão, ajustáveis via `VM_MEMORY` / `VM_CPUS`) e rede Bridge |
+| [infra/provision-k3s.sh](infra/provision-k3s.sh) | Instala Keepalived (`.200`), ajusta `/etc/hosts`, configura DNS TCP estático, instala K3s HA com quorum `etcd`, rótulo `worker` e timers rápidos |
+| [scripts/set-network-prefix.ps1](scripts/set-network-prefix.ps1) | Detecta automaticamente o prefixo atual e atualiza todos os arquivos do projeto para a sub-rede `/24` do laboratório |
+| [k8s/00-namespace.yaml](k8s/00-namespace.yaml) | Namespace `restaurante-ha` |
+| [k8s/patches/cnpg-operator-ha.yaml](k8s/patches/cnpg-operator-ha.yaml) | Patch de alta disponibilidade para o operador CloudNativePG (`replicas: 2`, antiafinidade e `tolerationSeconds: 10`) |
+| [k8s/01-postgres-ha.yaml](k8s/01-postgres-ha.yaml) | Cluster PostgreSQL CloudNativePG (`instances: 3`, `podAntiAffinityType: required`, `failoverDelay: 0`) |
+| [k8s/02-backend-deployment.yaml](k8s/02-backend-deployment.yaml) | Camada Backend (`backend`, `replicas: 3`, `podAntiAffinity` required, `tolerationSeconds: 10`, `backend-svc`, `backend-pdb`) |
+| [k8s/03-frontend-deployment.yaml](k8s/03-frontend-deployment.yaml) | Camada Frontend (`frontend`, `nginx:1.27-alpine` + `initContainer`, `replicas: 3`, `podAntiAffinity` required, `frontend-svc`, `frontend-pdb`) |
+| [k8s/04-metallb.yaml](k8s/04-metallb.yaml) | Pool MetalLB `172.19.158.210-172.19.158.215` e `L2Advertisement` na interface Bridge `eth1` |
+| [k8s/05-ingress.yaml](k8s/05-ingress.yaml) | Traefik `DaemonSet` no vIP `172.19.158.210`, `Middleware` `retry-ha` e `Ingress` encaminhando `/` -> `frontend-svc:80` |
+| [k8s/opcional-hpa/hpa-backend.yaml](k8s/opcional-hpa/hpa-backend.yaml) | Bônus opcional de HPA (`minReplicas: 3`, `maxReplicas: 10`) — **não aplicar antes da demonstração padrão de 3 réplicas fixas** |
+| [app/](app/) | Código Django 4.2 + DRF + [entrypoint.sh](app/entrypoint.sh) (com `pg_advisory_lock`) + [docker-compose.yml](app/docker-compose.yml) (3 serviços: `db`, `backend`, `frontend`) |
+| [loadtest/stress.js](loadtest/stress.js) | Script **k6** apontando por padrão para `http://172.19.158.210` (sobrescrevível com `-e BASE_URL=...`) |
 
 ---
 
-## Como Subir o Cluster nos 3 Notebooks (Guia Passo a Passo)
+## Passo 0 (Opcional): Adaptar a Sub-Rede para o Wi-Fi / Cabo do Laboratório
 
-> **Pré-requisitos em cada notebook:**
-> - Conectar todos os notebooks ao **mesmo hotspot Wi-Fi** (sub-rede `172.19.158.0/24`).
-> - Abrir o **VS Code / PowerShell como Administrador** e clonar o projeto fora de pastas sincronizadas (ex.: `C:\projeto-k8s-ha`).
-> - Caso o VirtualBox seja `7.2.x`, liberar a versão no driver do Vagrant antes do primeiro `vagrant up`:
->   ```powershell
->   $vpath = "C:\Program Files\Vagrant\embedded\gems\gems"
->   if (-not (Test-Path $vpath)) {$vpath = "C:\HashiCorp\Vagrant\embedded\gems\gems" }
->   Get-ChildItem -Path $vpath -Recurse -Filter "meta.rb" \vert{} Where-Object { $_.FullName -match "virtualbox" } | ForEach-Object {
->       (Get-Content $_.FullName) -replace '"7\.1" => Version_7_1,', '"7.1" => Version_7_1, "7.2" => Version_7_1,' \vert{} Set-Content $_.FullName
->   }
->   ```
+Por padrão, o projeto utiliza o prefixo `172.19.158` (`.200` vIP API, `.201..203` nós, `.210..215` vIP MetalLB).  
+Se a rede do laboratório no dia da apresentação usar outro bloco `/24` (por exemplo `192.168.10.0/24` ou `10.10.20.0/24`), execute **na raiz do repositório antes de subir as VMs**:
 
-### 1. Subir o Nó Principal (`vm-node-1` — Notebook 1)
-Na pasta `infra\`:
 ```powershell
+.\scripts\set-network-prefix.ps1 -NewPrefix "192.168.10"
+```
+
+---
+
+## Como Subir o Cluster (3 Notebooks em Rede Bridge — Padrão IFPE)
+
+> **Pré-requisitos em cada notebook físico:**
+> - Conectar todos os 3 notebooks na **mesma rede local/Wi-Fi** e verificar a sub-rede escolhida.
+> - Abrir o **PowerShell como Administrador** dentro da pasta `infra\` do projeto.
+> - Se usar **VirtualBox 7.2.x**, liberar a versão no driver do Vagrant antes do primeiro `vagrant up`:
+> ```powershell
+> $vpath = "C:\Program Files\Vagrant\embedded\gems\gems"
+> if (-not (Test-Path $vpath)) { $vpath = "C:\HashiCorp\Vagrant\embedded\gems\gems" }
+> Get-ChildItem -Path $vpath -Recurse -Filter "meta.rb" | Where-Object { $_.FullName -match "virtualbox" } | ForEach-Object {
+>     (Get-Content $_.FullName) -replace '"7\.1" => Version_7_1,', '"7.1" => Version_7_1, "7.2" => Version_7_1,' | Set-Content $_.FullName
+> }
+> ```
+
+### 1. Subir o Nó 1 (`vm-node-1` — Notebook 1)
+
+```powershell
+cd infra
 vagrant up vm-node-1
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-1" nicpromisc2 allow-all
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-1-ifpe" nicpromisc2 allow-all
 ```
-*(Se o VirtualBox perguntar qual interface usar para Bridge, selecione a placa **Wi-Fi**).*
+*(O `Vagrantfile` seleciona automaticamente a placa de rede ativa em `public_network`; caso tenha mais de uma placa `Up`, defina `$env:VAGRANT_BRIDGE="Nome da Placa"` ou selecione manualmente quando solicitado).*
 
-### 2. Implantar Infraestrutura Base, Banco e Aplicação (a partir do Notebook 1)
-Na pasta `infra\`, envie os manifestos via SSH para o `vm-node-1`:
+### 2. Subir o Nó 2 (`vm-node-2` — Notebook 2) e o Nó 3 (`vm-node-3` — Notebook 3)
+
+No **Notebook 2**:
 ```powershell
-Get-Content ..\k8s\00-namespace.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-
-# Operador CloudNativePG + Cluster PostgreSQL HA
-vagrant ssh vm-node-1 -c "sudo kubectl apply --server-side -f [https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.24/releases/cnpg-1.24.1.yaml](https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.24/releases/cnpg-1.24.1.yaml)"
-vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/cnpg-controller-manager -n cnpg-system --timeout=180s"
-Get-Content ..\k8s\01-postgres-ha.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-
-# Aplicação Django + MetalLB (VIP 172.19.158.210) + Ingress + HPA
-Get-Content ..\k8s\02-app-deployment.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-vagrant ssh vm-node-1 -c "sudo kubectl apply -f [https://raw.githubusercontent.com/metallb/metallb/v0.14.8/config/manifests/metallb-native.yaml](https://raw.githubusercontent.com/metallb/metallb/v0.14.8/config/manifests/metallb-native.yaml)"
-vagrant ssh vm-node-1 -c "sudo kubectl wait --namespace metallb-system --for=condition=ready pod --selector=app=metallb --timeout=240s"
-Get-Content ..\k8s\03-metallb.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-Get-Content ..\k8s\04-ingress.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-Get-Content ..\k8s\05-hpa.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-```
-
-### 3. Integrar o Notebook 2 (`vm-node-2`) e o Notebook 3 (`vm-node-3`)
-Em cada notebook adicional (na pasta `infra\`):
-```powershell
-# No Notebook 2:
+cd infra
 vagrant up vm-node-2
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-2" nicpromisc2 allow-all
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-2-ifpe" nicpromisc2 allow-all
+```
 
-# No Notebook 3:
+No **Notebook 3**:
+```powershell
+cd infra
 vagrant up vm-node-3
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-3" nicpromisc2 allow-all
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-3-ifpe" nicpromisc2 allow-all
 ```
 
-> **Contorno de DNS / Transferência Local de Imagens (Hotspot Wi-Fi):**
-> Caso o hotspot bloqueie ou dê timeout na resolução DNS externa do `ghcr.io` nos nós 2 e 3, transfira as imagens já baixadas direto do `vm-node-1` pela rede local:
-> 1. **No Notebook 1:**
->    ```powershell
->    vagrant ssh vm-node-1 -c "sudo k3s ctr images ls -q | grep -E 'cloudnative-pg|postgres' | xargs -r sudo k3s ctr images export /tmp/pg-images.tar && python3 -m http.server 8899 --directory /tmp"
->    ```
-> 2. **No Notebook 2 / Notebook 3:**
->    ```powershell
->    vagrant ssh vm-node-2 -c "curl -f [http://172.19.158.201:8899/pg-images.tar](http://172.19.158.201:8899/pg-images.tar) -o /tmp/pg-images.tar && sudo k3s ctr images import /tmp/pg-images.tar && rm -f /tmp/pg-images.tar"
->    ```
-> 3. **De volta ao Notebook 1:** encerre o servidor HTTP com `Ctrl + C` e limpe o temporário com `vagrant ssh vm-node-1 -c "sudo rm -f /tmp/pg-images.tar"`.
-
-### 4. Escalar para 3 Instâncias e Validar os 3 Nós
-Com `vm-node-1`, `vm-node-2` e `vm-node-3` em `Ready`, garanta `instances: 3` em `k8s/01-postgres-ha.yaml` e `replicas: 3` em `k8s/02-app-deployment.yaml`, e aplique no Notebook 1:
+Verifique no Notebook 1 se os 3 nós estão `Ready` com as funções corretas:
 ```powershell
+vagrant ssh vm-node-1 -c "sudo kubectl get nodes -o wide"
+```
+Saída esperada: `vm-node-1`, `vm-node-2` e `vm-node-3` com `STATUS = Ready` e `ROLES = control-plane,etcd,worker`.
+
+> **Teste em uma única máquina potente?** Se quiser testar as 3 VMs localmente em um único computador (`>= 12 GB RAM` recomendados), basta executar `vagrant up` dentro de `infra\` e liberar `nicpromisc2 allow-all` em `vm-node-1-ifpe`, `vm-node-2-ifpe` e `vm-node-3-ifpe`.
+
+### 3. Implantar Banco Replicado, Backend, Frontend, MetalLB e Ingress (a partir do Notebook 1)
+
+> **Ordem importante:** aguarde o `postgres-ha` (`3/3`) ficar `Ready` antes de aplicar o `backend`, evitando `CrashLoopBackOff` durante o download inicial da imagem do PostgreSQL.
+
+Na pasta `infra\` do Notebook 1:
+```powershell
+# 1. Namespace e Operador CloudNativePG + Patch HA (2 replicas + tolerationSeconds=10)
+Get-Content ..\k8s\00-namespace.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
+vagrant ssh vm-node-1 -c "sudo kubectl apply --server-side -f https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.24/releases/cnpg-1.24.1.yaml"
+vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/cnpg-controller-manager -n cnpg-system --timeout=180s"
+Get-Content ..\k8s\patches\cnpg-operator-ha.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl patch deployment cnpg-controller-manager -n cnpg-system --patch-file /dev/stdin"
+vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/cnpg-controller-manager -n cnpg-system --timeout=180s"
+
+# 2. Cluster PostgreSQL HA (3 instancias) — aguardar ficar Ready antes do backend
 Get-Content ..\k8s\01-postgres-ha.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-Get-Content ..\k8s\02-app-deployment.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-vagrant ssh vm-node-1 -c "sudo kubectl get nodes,pods -n restaurante-ha -o wide"
+vagrant ssh vm-node-1 -c "sudo kubectl wait --for=condition=Ready cluster/postgres-ha -n restaurante-ha --timeout=480s"
+
+# 3. Camadas Backend (3 replicas) e Frontend Nginx (3 replicas)
+Get-Content ..\k8s\02-backend-deployment.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
+Get-Content ..\k8s\03-frontend-deployment.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
+vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/backend -n restaurante-ha --timeout=300s"
+vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/frontend -n restaurante-ha --timeout=300s"
+
+# 4. MetalLB L2 + Traefik DaemonSet + Ingress (vIP 172.19.158.210)
+vagrant ssh vm-node-1 -c "sudo kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.8/config/manifests/metallb-native.yaml"
+vagrant ssh vm-node-1 -c "sudo kubectl wait --namespace metallb-system --for=condition=ready pod --selector=app=metallb --timeout=240s"
+Get-Content ..\k8s\04-metallb.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
+Get-Content ..\k8s\05-ingress.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
+vagrant ssh vm-node-1 -c "sudo kubectl rollout status daemonset/traefik -n kube-system --timeout=180s"
+```
+
+> **Contorno caso o hotspot Wi-Fi bloqueie/limite downloads nos nós 2 e 3:**  
+> Exporte as imagens baixadas do `vm-node-1` via HTTP local e importe nos nós 2 e 3:
+> 1. No **Notebook 1**:
+> ```powershell
+> vagrant ssh vm-node-1 -c "sudo k3s ctr images ls -q | grep -E 'cloudnative-pg|postgres|site-restaurante|nginx' | xargs -r sudo k3s ctr images export /tmp/k8s-images.tar && python3 -m http.server 8899 --directory /tmp"
+> ```
+> 2. No **Notebook 2** e **Notebook 3**:
+> ```powershell
+> vagrant ssh vm-node-2 -c "curl -f http://172.19.158.201:8899/k8s-images.tar -o /tmp/k8s-images.tar && sudo k3s ctr images import /tmp/k8s-images.tar && rm -f /tmp/k8s-images.tar"
+> ```
+> 3. Depois encerre o servidor HTTP com `Ctrl + C` no Notebook 1 e remova `/tmp/k8s-images.tar`.
+
+---
+
+## Roteiro Oficial de Validação na Apresentação (Etapas 1 a 7)
+
+### Etapa 1 — Confirmar Cluster K3s com 3 Nós (`control-plane,etcd,worker`)
+```powershell
+vagrant ssh vm-node-1 -c "sudo kubectl get nodes -o wide"
+```
+
+### Etapa 2 — Confirmar os 3 Componentes (3 Réplicas cada, 1 por Nó = 9 Pods)
+```powershell
+vagrant ssh vm-node-1 -c "sudo kubectl get cluster,deployments,pods -n restaurante-ha -L cnpg.io/instanceRole -o wide"
+```
+Conferir na coluna `NODE` que cada nó (`vm-node-1`, `vm-node-2`, `vm-node-3`) hospeda **exatamente 1 Pod `frontend-*`**, **1 Pod `backend-*`** e **1 Pod `postgres-ha-*`**.
+
+### Etapa 3 — Iniciar Monitoramento Contínuo (Teste do Professor)
+Em um terminal **Linux / Git Bash / macOS** conectado à rede do laboratório (ou dentro de uma máquina terceira fora da que vai cair):
+```bash
+while true; do date +"%H:%M:%S"; curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://172.19.158.210; sleep 1; done
+```
+*(Equivalente no PowerShell do Windows caso necessário):*
+```powershell
+while ($true) {
+    $ts = Get-Date -Format "HH:mm:ss"
+    $code = curl.exe -s -o NUL -w "%{http_code}" -m 2 http://172.19.158.210
+    Write-Host "$ts - HTTP $code"
+    Start-Sleep -Seconds 1
+}
+```
+
+### Etapa 4 — Persistir Pedido no Banco ANTES da Falha
+Abra `http://172.19.158.210/pedido/` no navegador e envie um pedido, ou dispare via terminal:
+```bash
+curl -s -X POST http://172.19.158.210/api/pedido/ \
+  -H "Content-Type: application/json" \
+  -d '{"usuario":{"email":"pre-queda@ifpe.edu.br"},"carrinho":[{"nome":"Parmegiana da Casa","quantidade":1,"preco":45.9}],"total":45.9}'
+```
+Confirme também no navegador em `http://172.19.158.210` que a barra superior exibe **`Frontend`**, **`Backend`** e **`VM/Node`** alternando entre as réplicas.
+
+### Etapa 5 — Simular Queda Física Abrupta do Nó que Hospeda o `Primary`
+Descubra em qual nó está o `Primary` (`cnpg.io/instanceRole=primary`) e desligue essa VM abruptamente (ou desconecte o notebook correspondente da energia/rede):
+```powershell
+# Exemplo se o Primary estiver no vm-node-2: execute no Notebook 2
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "vm-node-2-ifpe" poweroff
+```
+Observe no terminal do **Passo 3** que eventuais oscilações retornam para **`200` em <= 60 segundos**.
+
+### Etapa 6 — Validar Integridade dos Dados e Escrita Durante a Falha
+1. Verifique o novo `Primary` promovido pelo CloudNativePG (execute via nó sobrevivente, ex.: `vm-node-1` ou `vm-node-3`):
+   ```powershell
+   vagrant ssh vm-node-1 -c "sudo kubectl get pods -n restaurante-ha -L cnpg.io/instanceRole -o wide"
+   ```
+2. Recarregue `http://172.19.158.210/pedido/` ou consulte a API para comprovar que o pedido `pre-queda@ifpe.edu.br` permanece salvo:
+   ```bash
+   curl -s http://172.19.158.210/api/pedido/
+   ```
+3. Grave um **novo pedido durante a falha** (com apenas 2 nós ativos) para comprovar que o banco aceita escrita normalmente:
+   ```bash
+   curl -s -X POST http://172.19.158.210/api/pedido/ \
+     -H "Content-Type: application/json" \
+     -d '{"usuario":{"email":"durante-queda@ifpe.edu.br"},"carrinho":[{"nome":"Burger Artesanal","quantidade":2,"preco":32.0}],"total":64.0}'
+   ```
+4. Religue o nó desligado (`vagrant up vm-node-2` + `nicpromisc2 allow-all`) e confirme a recomposição automática das **9 réplicas** e sincronização WAL da instância que retornou.
+
+### Etapa 7 — Bônus Opcional: Auto-Escalonamento Horizontal (`HPA + k6`)
+Se desejar demonstrar escalonamento sob carga após a avaliação base:
+```powershell
+Get-Content ..\k8s\opcional-hpa\hpa-backend.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
+k6 run ..\loadtest\stress.js
+vagrant ssh vm-node-1 -c "sudo kubectl get hpa,pods -n restaurante-ha"
 ```
 
 ---
 
-## URLs da Aplicação no Navegador (Qualquer Notebook Conectado no Wi-Fi)
+## Gerenciamento Diário das VMs
 
-Como o Ingress usa curinga (`HOSTS: *`), não é necessário editar o arquivo `hosts` do Windows:
-- **Site principal (*Fome de Quê?*):** `http://172.19.158.210`
-- **Tela de pedidos + histórico no PostgreSQL HA:** `http://172.19.158.210/pedido/`
-- **Probes JSON (mostram Pod e VM):** `http://172.19.158.210/livez/` e `http://172.19.158.210/readyz/`
-
----
-
-## Roteiro de Demonstração ao Vivo (Apresentação)
-
-1. **Topologia e Banco Replicado:**
-   ```powershell
-   vagrant ssh vm-node-1 -c "sudo kubectl get nodes -o wide ; sudo kubectl get cluster,pods -n restaurante-ha -L cnpg.io/instanceRole -o wide"
-   ```
-2. **Balanceamento de Carga:** Abra `http://172.19.158.210` em dois notebooks diferentes e recarregue a página para ver o **Pod** e o **VM/Node** alternando no topo.
-3. **Auto-Recuperação (*Self-Healing*):** Delete um pod da aplicação e observe o Kubernetes recriá-lo imediatamente sem tirar o site do ar:
-   ```powershell
-   vagrant ssh vm-node-1 -c "sudo kubectl delete pod -l app=site-restaurante -n restaurante-ha --field-selector=spec.nodeName=vm-node-2 --wait=false"
-   ```
-4. **Escalonamento Automático (HPA + k6):** Ajuste a URL alvo no `loadtest\stress.js` para `http://172.19.158.210` e execute `k6 run .\loadtest\stress.js` enquanto monitora `sudo kubectl get hpa,pods -n restaurante-ha -w`.
-5. **Tolerância a Falhas (Queda Física de 1 Notebook):** Desligue abruptamente a VM que hospeda o `primary` (`VBoxManage controlvm <vm> poweroff`), aguarde ~20–35s e verifique que o MetalLB redireciona o VIP `172.19.158.210` e o CloudNativePG promove uma réplica para `primary` automaticamente.
-
----
-
-## Gerenciamento Diário das VMs (Desligar e Religar sem Perder Estado)
-
-Sempre desligue as VMs via `vagrant halt` antes de desligar os notebooks para preservar o estado do `etcd` e do PostgreSQL:
+Sempre utilize `vagrant halt` antes de desligar os notebooks fora dos testes de falha para manter o quorum `etcd` e os volumes do PostgreSQL íntegros:
 
 ```powershell
-# Desligar (na ordem: nós secundários primeiro, nó 1 por último)
+# Desligar (nós secundários primeiro, nó 1 por último)
 vagrant halt vm-node-3
 vagrant halt vm-node-2
 vagrant halt vm-node-1
 
-# Religar em outro dia (após conectar os 3 notebooks no mesmo hotspot Wi-Fi)
+# Religar
 vagrant up vm-node-1
 vagrant up vm-node-2
 vagrant up vm-node-3

@@ -1,7 +1,38 @@
+def detect_active_bridge
+  explicit = ENV["VAGRANT_BRIDGE"].to_s.strip
+  return explicit unless explicit.empty?
+
+  vboxmanage = [
+    'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe',
+    "VBoxManage"
+  ].find { |cmd| cmd == "VBoxManage" || File.exist?(cmd) }
+  return nil unless vboxmanage
+
+  out = `"#{vboxmanage}" list bridgedifs 2>&1`
+  return nil unless $?.success?
+
+  up_nics = out.gsub("\r", "").split(/\n{2,}/).filter_map do |block|
+    name = block[/^Name:\s+(.+)$/, 1]&.strip
+    ip = block[/^IPAddress:\s+([0-9.]+)$/, 1]&.strip
+    status = block[/^Status:\s+(\S+)$/, 1]&.strip
+    next unless name && status == "Up" && ip && ip != "0.0.0.0"
+
+    name
+  end
+
+  up_nics.size == 1 ? up_nics.first : nil
+rescue StandardError
+  nil
+end
+
+ACTIVE_BRIDGE = detect_active_bridge
+VM_MEMORY = (ENV["VM_MEMORY"] || "1792").to_i
+VM_CPUS = (ENV["VM_CPUS"] || "2").to_i
+
 NODES = [
   { name: "vm-node-1", ip: "172.19.158.201", prio: 150, role: "init" },
-  # { name: "vm-node-2", ip: "172.19.158.202", prio: 120, role: "join" },
-  # { name: "vm-node-3", ip: "172.19.158.203", prio: 100, role: "join" },
+  { name: "vm-node-2", ip: "172.19.158.202", prio: 120, role: "join" },
+  { name: "vm-node-3", ip: "172.19.158.203", prio: 100, role: "join" },
 ]
 
 Vagrant.configure("2") do |config|
@@ -12,12 +43,16 @@ Vagrant.configure("2") do |config|
   NODES.each do |n|
     config.vm.define n[:name] do |node|
       node.vm.hostname = n[:name]
-      node.vm.network "public_network", ip: n[:ip]
+      if ACTIVE_BRIDGE
+        node.vm.network "public_network", ip: n[:ip], bridge: ACTIVE_BRIDGE
+      else
+        node.vm.network "public_network", ip: n[:ip]
+      end
 
       node.vm.provider "virtualbox" do |vb|
-        vb.name = n[:name]
-        vb.memory = 1536
-        vb.cpus = 1
+        vb.name = "#{n[:name]}-ifpe"
+        vb.memory = VM_MEMORY
+        vb.cpus = VM_CPUS
         vb.gui = false
         vb.customize [
           "modifyvm", :id,
@@ -33,7 +68,7 @@ Vagrant.configure("2") do |config|
       end
 
       node.vm.provision "shell", inline: <<-SHELL
-        tr -d '\\r' < /vagrant/provision-k3s.sh > /tmp/provision-k3s.sh
+        tr -d '\r' < /vagrant/provision-k3s.sh > /tmp/provision-k3s.sh
         chmod +x /tmp/provision-k3s.sh
         /tmp/provision-k3s.sh "#{n[:name]}" "#{n[:ip]}" "#{n[:prio]}" "#{n[:role]}"
       SHELL
