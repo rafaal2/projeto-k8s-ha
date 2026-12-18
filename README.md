@@ -6,50 +6,92 @@ Projeto acadêmico da disciplina de **Orquestração de Contêineres / Sistemas 
 
 ## Arquitetura de 3 Camadas e 3 Nós (`control-plane,etcd,worker`)
 
+### 1. Fluxo de Tráfego HTTP, Balanceamento e Replicação (3 Camadas)
+
+```mermaid
+flowchart LR
+    User(["Navegador / curl / k6"]) -->|"HTTP :80"| AppVIP["MetalLB vIP\n172.19.158.210:80"]
+
+    subgraph Entrada["Ingress: Traefik + retry-ha"]
+        direction TB
+        T1["Traefik (node-1)"]
+        T2["Traefik (node-2)"]
+        T3["Traefik (node-3)"]
+    end
+
+    AppVIP -->|"ARP Lider"| T1
+    AppVIP -.->|"Failover"| T2
+    AppVIP -.->|"Failover"| T3
+
+    T1 & T2 & T3 --> FrontSvc(["frontend-svc :80"])
+
+    subgraph Camada1["1a Camada: Frontend Nginx"]
+        direction TB
+        F1["frontend (node-1)"]
+        F2["frontend (node-2)"]
+        F3["frontend (node-3)"]
+    end
+
+    FrontSvc --> F1 & F2 & F3
+    F1 & F2 & F3 --> BackSvc(["backend-svc :80"])
+
+    subgraph Camada2["2a Camada: Backend Django"]
+        direction TB
+        B1["backend (node-1)"]
+        B2["backend (node-2)"]
+        B3["backend (node-3)"]
+    end
+
+    BackSvc --> B1 & B2 & B3
+    B1 & B2 & B3 --> DbSvc(["postgres-ha-rw :5432"])
+
+    subgraph Camada3["3a Camada: PostgreSQL 16.4 (CNPG)"]
+        direction TB
+        P1["postgres-ha-1 (Primary)"]
+        P2["postgres-ha-2 (Replica)"]
+        P3["postgres-ha-3 (Replica)"]
+    end
+
+    DbSvc -->|"R/W"| P1
+    P1 -.->|"WAL"| P2
+    P1 -.->|"WAL"| P3
+```
+
+### 2. Topologia Física nos 3 Nós (Control-Plane, Quorum etcd e Anti-Afinidade)
+
 ```mermaid
 flowchart TB
-    User["Navegador / curl / k6 (Qualquer Maquina na Rede)"]
+    Admin(["kubectl / Operador (kubeconfig)"]) -->|"HTTPS :6443"| ApiVIP["Keepalived VRRP vIP: 172.19.158.200:6443"]
 
-    subgraph VIP["IPs Virtuais Flutuantes (Rede Bridge 172.19.158.0/24)"]
-        AppVIP["MetalLB L2 vIP: 172.19.158.210:80 (Aplicacao HTTP)"]
-        ApiVIP["Keepalived VRRP vIP: 172.19.158.200:6443 (API K8s)"]
+    subgraph N1["Maquina 1 - vm-node-1 (172.19.158.201)"]
+        direction TB
+        K1["K3s Server: control-plane, etcd, worker"]
+        W1["Pods: Traefik + frontend + backend + postgres"]
+        K1 --- W1
     end
 
-    User -->|HTTP :80| AppVIP
-
-    subgraph Cluster["Cluster K3s HA - 3 Nos Fisicos (control-plane, etcd, worker)"]
-        subgraph N1["Notebook 1 - vm-node-1 (172.19.158.201)"]
-            K1["K3s Server + etcd (Bootstrap)"]
-            T1["Traefik Ingress (DaemonSet)"]
-            F1["frontend (Nginx 1.27)"]
-            B1["backend (Django/Gunicorn)"]
-            P1["postgres-ha-1 (CNPG)"]
-        end
-
-        subgraph N2["Notebook 2 - vm-node-2 (172.19.158.202)"]
-            K2["K3s Server + etcd (Member)"]
-            T2["Traefik Ingress (DaemonSet)"]
-            F2["frontend (Nginx 1.27)"]
-            B2["backend (Django/Gunicorn)"]
-            P2["postgres-ha-2 (CNPG)"]
-        end
-
-        subgraph N3["Notebook 3 - vm-node-3 (172.19.158.203)"]
-            K3["K3s Server + etcd (Member)"]
-            T3["Traefik Ingress (DaemonSet)"]
-            F3["frontend (Nginx 1.27)"]
-            B3["backend (Django/Gunicorn)"]
-            P3["postgres-ha-3 (CNPG)"]
-        end
+    subgraph N2["Maquina 2 - vm-node-2 (172.19.158.202)"]
+        direction TB
+        K2["K3s Server: control-plane, etcd, worker"]
+        W2["Pods: Traefik + frontend + backend + postgres"]
+        K2 --- W2
     end
 
-    AppVIP --> T1
-    AppVIP -. Failover ARP L2 .-> T2
-    AppVIP -. Failover ARP L2 .-> T3
+    subgraph N3["Maquina 3 - vm-node-3 (172.19.158.203)"]
+        direction TB
+        K3["K3s Server: control-plane, etcd, worker"]
+        W3["Pods: Traefik + frontend + backend + postgres"]
+        K3 --- W3
+    end
 
-    T1 & T2 & T3 -->|frontend-svc :80| F1 & F2 & F3
-    F1 & F2 & F3 -->|backend-svc :80| B1 & B2 & B3
-    B1 & B2 & B3 -->|postgres-ha-rw :5432| P1 & P2 & P3
+    ApiVIP -->|"MASTER (prio 150)"| N1
+    ApiVIP -.->|"BACKUP (prio 120)"| N2
+    ApiVIP -.->|"BACKUP (prio 100)"| N3
+
+    Etcd(["Quorum Raft etcd (minimo 2 de 3 nos ativos)"])
+    N1 --- Etcd
+    N2 --- Etcd
+    N3 --- Etcd
 ```
 
 ---
