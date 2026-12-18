@@ -5,7 +5,7 @@ metadata:
   namespace: metallb-system
 spec:
   addresses:
-  - 172.19.158.210-172.19.158.215
+    - 172.19.158.210-172.19.158.215
 ---
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
@@ -14,6 +14,7 @@ metadata:
   namespace: metallb-system
 spec:
   ipAddressPools:
-  - bridge-vip-pool
+    - bridge-vip-pool
   interfaces:
-  - eth1
+    - eth1
+    - enp0s8

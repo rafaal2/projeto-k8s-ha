@@ -12,7 +12,7 @@ export const options = {
   },
 };
 
-const BASE_URL = 'http://192.168.56.100';
+const BASE_URL = __ENV.BASE_URL || 'http://172.19.158.210';
 
 export default function () {
   const homeRes = http.get(`${BASE_URL}/`);
