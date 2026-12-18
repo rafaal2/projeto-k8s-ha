@@ -83,6 +83,7 @@ flowchart TB
 | [k8s/opcional-hpa/hpa-backend.yaml](k8s/opcional-hpa/hpa-backend.yaml) | Bônus opcional de HPA (`minReplicas: 3`, `maxReplicas: 10`) — **não aplicar antes da demonstração padrão de 3 réplicas fixas** |
 | [app/](app/) | Código Django 4.2 + DRF + [entrypoint.sh](app/entrypoint.sh) (com `pg_advisory_lock`) + [docker-compose.yml](app/docker-compose.yml) (3 serviços: `db`, `backend`, `frontend`) |
 | [loadtest/stress.js](loadtest/stress.js) | Script **k6** apontando por padrão para `http://172.19.158.210` (sobrescrevível com `-e BASE_URL=...`) |
+| [guia.pdf](guia.pdf) | Guia prático passo a passo de bolso para execução e apresentação no laboratório (Lab 02) |
 
 ---
 
@@ -260,10 +261,17 @@ Observe no terminal do **Passo 3** que eventuais oscilações retornam para **`2
    '{"usuario":{"email":"durante-queda@ifpe.edu.br"},"carrinho":[{"nome":"Burger Artesanal","quantidade":2,"preco":32.0}],"total":64.0}' | curl.exe -s -X POST "http://172.19.158.210/api/pedido/" -H "Content-Type: application/json" --data-binary "@-"
    ```
 4. Religue o nó desligado (`vagrant up vm-node-2` + `nicpromisc2 allow-all`) e confirme a recomposição automática das **9 réplicas** e sincronização WAL da instância que retornou.
+5. *(Opcional — prova SQL direta no PostgreSQL `primary` ativo)*:
+   > Nota: após o `poweroff`, o pod do banco na VM desligada continua aparecendo como `Running (replica)` por até 5 minutos (tolerância de disco local do CloudNativePG); use `sudo kubectl get nodes,cluster -n restaurante-ha` para comprovar o nó `NotReady` e `READY: 2/3`. Para consultar diretamente a tabela no `primary` vivo sem bater na VM caída:
+   ```powershell
+   $prim = (vagrant ssh vm-node-1 -c "sudo kubectl get pods -n restaurante-ha -l cnpg.io/instanceRole=primary -o name" | Select-Object -Last 1).Trim()
+   vagrant ssh vm-node-1 -c "sudo kubectl exec -n restaurante-ha $prim -- psql -U postgres -d restaurante_db -c 'SELECT id, cliente_email, valor_total, atendido_por_pod FROM meu_restaurante_pedido ORDER BY id;'"
+   ```
 
 ### Etapa 7 — Bônus Opcional: Auto-Escalonamento Horizontal (`HPA + k6`)
-Se desejar demonstrar escalonamento sob carga após a avaliação base:
+Se desejar demonstrar escalonamento sob carga **somente após concluir as etapas obrigatórias 1 a 6 (e religar o 3º nó)**, remova a restrição `podAntiAffinity` do `backend` para liberar mais de 1 pod de backend por máquina (permitindo que as réplicas `4..10` entrem em `Running` em vez de `Pending`), aplique o HPA e execute o `k6`:
 ```powershell
+'{"spec":{"template":{"spec":{"affinity":null}}}}' | vagrant ssh vm-node-1 -c "cat > /tmp/no-aff.json && sudo kubectl patch deploy backend -n restaurante-ha --type=merge --patch-file /tmp/no-aff.json"
 Get-Content ..\k8s\opcional-hpa\hpa-backend.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
 k6 run ..\loadtest\stress.js
 vagrant ssh vm-node-1 -c "sudo kubectl get hpa,pods -n restaurante-ha"
