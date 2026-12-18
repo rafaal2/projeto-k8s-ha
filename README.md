@@ -157,9 +157,9 @@ vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/cnpg-controller
 Get-Content ..\k8s\patches\cnpg-operator-ha.yaml -Raw | vagrant ssh vm-node-1 -c "cat > /tmp/cnpg-patch.yaml && sudo kubectl patch deployment cnpg-controller-manager -n cnpg-system --patch-file /tmp/cnpg-patch.yaml"
 vagrant ssh vm-node-1 -c "sudo kubectl rollout status deployment/cnpg-controller-manager -n cnpg-system --timeout=180s"
 
-# 2. Cluster PostgreSQL HA (3 instancias) — aguardar ficar Ready antes do backend
+# 2. Cluster PostgreSQL HA (3 instancias) — aguardar ficar Ready antes do backend (pode levar ~10-11 min no 1o pull)
 Get-Content ..\k8s\01-postgres-ha.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
-vagrant ssh vm-node-1 -c "sudo kubectl wait --for=condition=Ready cluster/postgres-ha -n restaurante-ha --timeout=480s"
+vagrant ssh vm-node-1 -c "sudo kubectl wait --for=condition=Ready cluster/postgres-ha -n restaurante-ha --timeout=720s"
 
 # 3. Camadas Backend (3 replicas) e Frontend Nginx (3 replicas)
 Get-Content ..\k8s\02-backend-deployment.yaml -Raw | vagrant ssh vm-node-1 -c "sudo kubectl apply -f -"
@@ -220,9 +220,14 @@ while ($true) {
 ### Etapa 4 — Persistir Pedido no Banco ANTES da Falha
 Abra `http://172.19.158.210/pedido/` no navegador e envie um pedido, ou dispare via terminal:
 ```bash
+# Linux / Git Bash:
 curl -s -X POST http://172.19.158.210/api/pedido/ \
   -H "Content-Type: application/json" \
   -d '{"usuario":{"email":"pre-queda@ifpe.edu.br"},"carrinho":[{"nome":"Parmegiana da Casa","quantidade":1,"preco":45.9}],"total":45.9}'
+```
+*(No PowerShell do Windows, envie o JSON via stdin com `--data-binary "@-"` para evitar quebra de aspas):*
+```powershell
+'{"usuario":{"email":"pre-queda@ifpe.edu.br"},"carrinho":[{"nome":"Parmegiana da Casa","quantidade":1,"preco":45.9}],"total":45.9}' | curl.exe -s -X POST "http://172.19.158.210/api/pedido/" -H "Content-Type: application/json" --data-binary "@-"
 ```
 Confirme também no navegador em `http://172.19.158.210` que a barra superior exibe **`Frontend`**, **`Backend`** e **`VM/Node`** alternando entre as réplicas.
 
@@ -245,9 +250,14 @@ Observe no terminal do **Passo 3** que eventuais oscilações retornam para **`2
    ```
 3. Grave um **novo pedido durante a falha** (com apenas 2 nós ativos) para comprovar que o banco aceita escrita normalmente:
    ```bash
+   # Linux / Git Bash:
    curl -s -X POST http://172.19.158.210/api/pedido/ \
      -H "Content-Type: application/json" \
      -d '{"usuario":{"email":"durante-queda@ifpe.edu.br"},"carrinho":[{"nome":"Burger Artesanal","quantidade":2,"preco":32.0}],"total":64.0}'
+   ```
+   ```powershell
+   # PowerShell (Windows):
+   '{"usuario":{"email":"durante-queda@ifpe.edu.br"},"carrinho":[{"nome":"Burger Artesanal","quantidade":2,"preco":32.0}],"total":64.0}' | curl.exe -s -X POST "http://172.19.158.210/api/pedido/" -H "Content-Type: application/json" --data-binary "@-"
    ```
 4. Religue o nó desligado (`vagrant up vm-node-2` + `nicpromisc2 allow-all`) e confirme a recomposição automática das **9 réplicas** e sincronização WAL da instância que retornou.
 
