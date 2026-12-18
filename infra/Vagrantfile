@@ -27,7 +27,7 @@ end
 
 ACTIVE_BRIDGE = detect_active_bridge
 VM_MEMORY = (ENV["VM_MEMORY"] || "1792").to_i
-VM_CPUS = (ENV["VM_CPUS"] || "2").to_i
+VM_CPUS = (ENV["VM_CPUS"] || "1").to_i
 
 NODES = [
   { name: "vm-node-1", ip: "172.19.158.201", prio: 150, role: "init" },

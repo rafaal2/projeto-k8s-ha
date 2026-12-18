@@ -90,9 +90,10 @@ mkdir -p /etc/rancher/k3s/config.yaml.d
 cat <<'EOF' > /etc/rancher/k3s/config.yaml.d/ha-tuning.yaml
 kube-controller-manager-arg:
 - "node-monitor-period=2s"
-- "node-monitor-grace-period=15s"
+- "node-monitor-grace-period=16s"
 kubelet-arg:
 - "node-status-update-frequency=5s"
+- "serialize-image-pulls=true"
 EOF
 
 if [ "${ROLE}" = "init" ]; then
